@@ -51,7 +51,7 @@ annual_pup_maximumum <- seal_data_filtered %>%
 
 ggplot(annual_pup_maximumum, aes(x=year, y=maximum_count, fill = SiteCode))+
   geom_bar(stat="identity")+
-  labs(x="Year", y="Elephant Seal Pups\n(annual max. count)", fill = "Site")+
+  labs(x="", y="", fill = "Site")+
   scale_fill_manual(values = c("#E38E49", "#6B5B95"),
                     labels = c("Drakes Beach", "South Beach"))+
   scale_x_continuous(breaks = c(2000, 2005, 2010, 2015, 2020, 2025))+
@@ -61,8 +61,8 @@ ggplot(annual_pup_maximumum, aes(x=year, y=maximum_count, fill = SiteCode))+
         legend.position.inside = c(.2, .7))
 
 
-ggsave("output/seal_pup_count.png", 
-       width = 8, height = 3, units = "in", dpi = 600)
+ggsave("output/temp/wsn_seal_pup_count.png", 
+       width = 10, height = 3, units = "in", dpi = 600)
 
 
 ##### 2002-2025 Seasonality ####
@@ -123,9 +123,33 @@ seal_seasonality_weekly_filled <- seal_seasonality_weekly %>%
 write_csv(seal_seasonality_weekly, "data/processed/seal_seasonality_weekly.csv")
 
 
-ggplot(seal_seasonality_weekly_filled, aes(x=yweek, y=pup))+
-  geom_point()+
-  facet_wrap(facets = "SiteCode")
+seasonal_pupping <- seal_seasonality_weekly_filled |> 
+  group_by(yweek, SiteCode) |> 
+  summarise(pup = mean(pup))
+
+seasonal_pupping_plot <- ggplot(seasonal_pupping, aes(x=yweek, y=pup, fill = SiteCode))+
+  geom_bar(stat="identity")+
+  labs(x="", y="", fill = "Site")+
+  scale_fill_manual(values = c("#E38E49", "#6B5B95"),
+                    labels = c("Drakes Beach", "South Beach"))+
+  scale_x_continuous(breaks = seq(from = 1, to = 52, by = 4.33), 
+                     labels = c("January", "February", "March", "April",
+                                "May", "June", "July", "August", "September", 
+                                "October", "November", "December"),
+                     limits = c(0,53), 
+                     expand = FALSE)+
+  theme_custom()+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "inside", 
+        legend.position.inside = c(.8, .6))
+
+ggsave("output/temp/wsn_seal_pup_season.png", seasonal_pupping_plot,
+       width = 10, height = 3, units = "in", dpi = 600)
+
+
+ggsave("output/extra_plots/seasonal_pupping.png",seasonal_pupping_plot,
+       width=7, height=5.5, units="in", dpi=600)
+  
 
 ggplot(seal_seasonality_weekly_filled, aes(x=yweek, y=adult))+
   geom_point()+

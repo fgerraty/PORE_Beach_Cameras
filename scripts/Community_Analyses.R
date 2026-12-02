@@ -35,8 +35,6 @@ all_data <- summarized_detection_rate_monthly_wide  |>
   filter(rowSums(across(all_of(species_cols))) > 0) 
 
 
-
-
 seal_data <- summarized_detection_rate_monthly_wide  |> 
   group_by(placename) |> 
   mutate(site_level_sampling_days = sum(sampling_days)) |> 
@@ -80,17 +78,15 @@ non_seal_data <- summarized_detection_rate_monthly_wide  |>
 #How many site-months filtered out from original dataset?
 nrow(summarized_detection_rate_monthly_wide) - (nrow(seal_data) + nrow(non_seal_data))
 
-#Community dataset, square-root transformed
+#Community dataset
 all_comm <- vegdist(all_data %>%
   select(all_of(species_cols))) 
 
 seal_comm <- vegdist(seal_data %>%
   select(all_of(species_cols)))
 
-non_seal_comm <- non_seal_data |> 
-  select(all_of(species_cols)) %>%
-  mutate(across(everything(), sqrt))
-
+non_seal_comm <- vegdist(non_seal_data |> 
+  select(all_of(species_cols)))
 
 #NMDS
 

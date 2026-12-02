@@ -2,7 +2,7 @@
 # Point Reyes Beach Wildlife #############################################
 # Author: Frankie Gerraty (frankiegerraty@gmail.com; fgerraty@ucsc.edu) ##
 ##########################################################################
-# Script 02: Generate Independent Mammal Detection Dataset ###############
+# Script 04: Generate Independent Mammal Detection Dataset ###############
 #-------------------------------------------------------------------------
 
 ############################
@@ -137,3 +137,39 @@ mammal_detection_summary_plot <- ggplot(mammal_detections, aes(x=common_name, y=
 ggsave("output/mammal_detection_summary.png", mammal_detection_summary_plot, 
        width = 7, height = 5, units = "in", dpi = 600)
   
+
+
+###################################################
+# PART 6: Plot Detection Summary by Site Type #####
+###################################################
+
+mammal_detections <- independent_mammal_detections %>% 
+  #Remove irrelevant taxa 
+  filter(! common_name %in% c("Human-Camera Trapper", "Northern Elephant Seal", "Californian Sea Lion",
+                              "Human", "Domestic Dog")) %>% 
+  #Append metadata
+  left_join(PORE_sites, by = join_by(placename)) %>% 
+  #Count detections for each species by beach
+  group_by(common_name, site_type) %>% 
+  summarize(n = n()) %>% 
+  ungroup() %>% 
+  #Turn common name into a factor organized by declining detection rates on both beaches
+  group_by(common_name) %>% 
+  mutate(total_n = sum(n)) %>% 
+  ungroup() %>% 
+  mutate(common_name = fct_reorder(common_name, total_n, .desc = TRUE))
+
+mammal_detection_summary_plot <- ggplot(mammal_detections, aes(x=common_name, y=n, fill = site_type))+
+  geom_bar(stat = "identity")+
+  labs(x="", y="Number of Independent Detections", fill = "Site Type")+
+  scale_fill_manual(values = c("#608cf7","#e89a50"), labels = c("Non-rookery", "Rookery")
+                    )+
+  theme_custom()+
+  theme(axis.text.x = element_text(face = "bold", angle = 45, hjust = 1, vjust = 1),
+        legend.position = "inside",
+        legend.position.inside = c(.7, .7))
+mammal_detection_summary_plot
+
+#Export Plot
+ggsave("output/temp/wsn_mammal_detection_summary.png", mammal_detection_summary_plot, 
+       width = 7, height = 5, units = "in", dpi = 600)

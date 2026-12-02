@@ -22,7 +22,7 @@ strip_cols <- strip_themed(
   background_x = elem_list_rect(fill = defecator_cols),
   text_x       = elem_list_text(colour = "white", face = "bold"))
 
-custom_labels <- c(
+custom.labels <- c(
   "Bobcat" = "Bobcat (n = 461 independent detections)",
   "Coyote" = "Coyote (n = 3650 independent detections)")
 
@@ -49,7 +49,8 @@ coyote_bobcat_activity_season <- ggplot(plot_df, aes(x=season, y=mean, fill = si
   geom_linerange(aes(ymin = mean-se, ymax = mean+se), 
                  position = position_dodge(width = .9),
                  color = "grey40")+
-  facet_wrap(facets = "common_name", ncol=1, scales = "free_y")+
+  facet_wrap(facets = "common_name", ncol=1, scales = "free_y", 
+             labeller = labeller(common_name = custom.labels))+
   scale_fill_manual(labels = c("Rookery", "Non-rookery"), 
                     values = c("#e89a50","#608cf7"))+
   scale_x_discrete(labels = c("Winter\n(Jan-Mar)", "Spring\n(Apr-Jun)",
@@ -58,6 +59,7 @@ coyote_bobcat_activity_season <- ggplot(plot_df, aes(x=season, y=mean, fill = si
        fill = "Site Type")+
   theme_custom()+
   theme(strip.text = element_text(face = "bold", size = 12),)
+coyote_bobcat_activity_season
 
 ggsave("output/extra_plots/coyote_bobcat_activity_season.png", coyote_bobcat_activity_season, 
        width=8, height=6, units="in", dpi=600)
@@ -181,7 +183,7 @@ across_beaches <- summarized_detection_rate_monthly %>%
                             
                             "Mule Deer")) %>% 
   drop_na(sampling_days) |> 
-  group_by(month, common_name, beach) %>% 
+  group_by(month, common_name, site_type) %>% 
   summarise(mean = mean(detection_rate), 
             se = sd(detection_rate)/sqrt(n())) %>% 
   mutate(common_name = factor(common_name, levels = c("Coyote", "Bobcat", "Northern Raccoon",
@@ -191,7 +193,7 @@ across_beaches_plot <- ggplot(across_beaches, aes(x=month, y=mean, fill = common
   geom_bar(stat = "identity", position = "dodge")+
   geom_linerange(aes(ymin = mean-se, ymax = mean+se), position = position_dodge(width = .9),
                  color = "grey70")+
-  facet_grid(rows = "beach")+
+  facet_grid(rows = "site_type")+
   scale_x_discrete(labels = month.name)+
   labs(x = "Month", y = "Detection Rate\n(# Detections / Trap Night)",
        fill = "Species")+

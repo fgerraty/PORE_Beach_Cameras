@@ -2,7 +2,7 @@
 # Point Reyes Beach Wildlife #############################################
 # Author: Frankie Gerraty (frankiegerraty@gmail.com; fgerraty@ucsc.edu) ##
 ##########################################################################
-# Script 03: Quantify Camera Trap Sampling Effort and CPUE Estimates #####
+# Script 05: Quantify Camera Trap Sampling Effort and CPUE Estimates #####
 #-------------------------------------------------------------------------
 
 ################################################

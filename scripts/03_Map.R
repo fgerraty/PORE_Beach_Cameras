@@ -1,5 +1,6 @@
 # PORE Beach Camera Map ######################################################
 # Author: Frankie Gerraty ####################################################
+# Script 03: Create maps for manuscript figures  #############################
 ##############################################################################
 
 #############################################
@@ -35,7 +36,8 @@ PORE_sites <- read_csv("data/raw/PORE_sites.csv")
 #Import scat data
 
 PR_scat <- read_csv("data/processed/scat_data_clean.csv") %>% 
-  clean_names()
+  clean_names() |> 
+  mutate(defecator = factor(defecator, levels = c("Coyote", "Bobcat")))
 
 ########################
 # Part 2: Inset Map ####
@@ -141,7 +143,7 @@ ggsave("output/map/california.png", california,
 # Part 5: Scat Map ######
 #########################
 
-defecator_cols <- c("darkgreen", "#F27F0C")
+defecator_cols <- c("#0072B2", "#D55E00")
 
 strip_cols <- strip_themed(
   background_x = elem_list_rect(fill = defecator_cols),
@@ -175,7 +177,7 @@ scat_map <- ggplot() +
   theme(panel.background = element_rect(fill = "#BDE8FE"))+
   scale_x_continuous(breaks=c(-123, -122.95), name = "")+ 
   scale_y_continuous(breaks = c(38.0, 38.05), name = "")+
-  scale_color_manual(values = c("darkgreen",  "#F27F0C"))+ 
+  scale_color_manual(values = c("#0072B2",  "#D55E00"))+ 
   theme(legend.position = "none", 
         panel.border = element_rect(linewidth = 2),
         strip.text = element_text(face="bold"))

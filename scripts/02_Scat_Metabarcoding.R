@@ -2,7 +2,7 @@
 # Point Reyes Beach Wildlife #############################################
 # Author: Frankie Gerraty (frankiegerraty@gmail.com; fgerraty@ucsc.edu) ##
 ##########################################################################
-# Script 0X: Analyze and visualize scat metabarcoding data ###############
+# Script 02: Analyze and visualize scat metabarcoding data ###############
 #-------------------------------------------------------------------------
 
 #################
@@ -333,7 +333,8 @@ megagroup_levels <- c( "California vole", "Botta's pocket gopher",
 plot_df <- wpoo_season |>
   mutate(
     season    = factor(season, levels = season_levels),
-    megagroup = factor(megagroup, levels = megagroup_levels)
+    megagroup = factor(megagroup, levels = megagroup_levels),
+    defecator = factor(defecator, levels = c("Coyote", "Bobcat"))
   )
 
 # sample sizes to print above each bar
