@@ -79,3 +79,53 @@ res_time <- recalculateResiduals(bobcat_res, group = monthly_detection_summary$t
 testTemporalAutocorrelation(bobcat_res, time = unique(monthly_detection_summary$time_num))
 
 
+# Raccoon
+raccoon_mod <- glmmTMB(northern_raccoon ~  site_type * seal_season +
+                        (1 | placename)+
+                        offset(log_sampling_days),
+                      family = nbinom2, 
+                      data = monthly_detection_summary)
+summary(raccoon_mod)
+
+raccoon_mod = simulateResiduals(raccoon_mod)
+plot(raccoon_mod, rank = T)
+testDispersion(raccoon_mod)
+testZeroInflation(raccoon_mod)
+plotResiduals(raccoon_mod, monthly_detection_summary$placename, xlab = "Site", main=NULL)
+plotResiduals(raccoon_mod, monthly_detection_summary$site_type)
+plotResiduals(raccoon_mod, monthly_detection_summary$season)
+res_time <- recalculateResiduals(raccoon_mod, group = monthly_detection_summary$time_num)
+testTemporalAutocorrelation(raccoon_mod, time = unique(monthly_detection_summary$time_num))
+
+
+# Mule deer
+deer_mod <- glmmTMB(mule_deer ~  site_type * seal_season +
+                         (1 | placename)+
+                         offset(log_sampling_days),
+                       family = nbinom2, 
+                       data = monthly_detection_summary)
+summary(deer_mod)
+
+
+
+#Plot
+
+plot_df <- monthly_detection_summary |> 
+  select(placename, year_month, season, seal_season, site_type, sampling_days, bobcat, coyote, mule_deer, northern_raccoon) |> 
+  pivot_longer(cols = c(bobcat, coyote, mule_deer, northern_raccoon), 
+               names_to = "species", values_to = "n_detections") |> 
+  mutate(detection_rate = n_detections/sampling_days) |> 
+  group_by(season, species, site_type) |> 
+  summarise(mean = mean(detection_rate),
+            se = sd(detection_rate)/sqrt(n()))
+
+
+ggplot(plot_df, aes(x=season, y=mean, fill = site_type))+
+  geom_bar(stat="identity", position = position_dodge())+
+  geom_errorbar(
+    aes(ymin = mean - se, ymax = mean + se),
+    position = position_dodge(width = 0.9),
+    width = 0.2
+  ) +
+  facet_wrap(facets = "species", scales = "free_y")+
+  theme_custom()
