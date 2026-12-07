@@ -154,3 +154,80 @@ write_csv(summarized_detection_rate_weekly,
 write_csv(summarized_detection_rate_weekly_wide, 
           "data/processed/summarized_detection_rate_weekly_wide.csv")   
 
+
+##########################################
+# Calculate distances among cameras ######
+##########################################
+
+library(geosphere)
+set.seed(999)  # for reproducibility
+
+PORE_sites <- read_csv("data/raw/PORE_sites.csv")
+
+sites <- read_csv("data/processed/summarized_detection_count_monthly_wide.csv") |> 
+  left_join(PORE_sites, by = join_by(placename)) |> 
+  #Merge relocated cameras within 20m to shared placename
+  mutate(placename = shared_placename) |> 
+  #Filter for only sites with >250 sampling days (i.e., long-term monitoring sites)
+  group_by(placename) |> 
+  mutate(site_level_sampling_days = sum(sampling_days)) |> 
+  ungroup() |> 
+  filter(site_level_sampling_days > 250) |> 
+  select(placename, latitude, longitude) |> 
+  group_by(placename) %>%
+  slice_sample(n = 1) %>%
+  ungroup()
+
+#Exclude nearby cameras not operated concurrently 
+excluded_pairs <- tribble(
+  ~placename_1, ~placename_2,
+  "BCAM14",     "BCAM23"
+) %>%
+  mutate(pair_key = paste(pmin(placename_1, placename_2),
+                          pmax(placename_1, placename_2)))
+
+pts_a <- sites %>%
+  rename(placename_1 = placename, lat_1 = latitude, lon_1 = longitude)
+
+pts_b <- sites %>%
+  rename(placename_2 = placename, lat_2 = latitude, lon_2 = longitude)
+
+#Calculate nearest camera distances
+nearest_dist <- pts_a %>%
+  cross_join(pts_b) %>%
+  filter(placename_1 != placename_2) %>%
+  mutate(pair_key = paste(pmin(placename_1, placename_2),
+                          pmax(placename_1, placename_2))) %>%
+  anti_join(excluded_pairs, by = "pair_key") %>%
+  mutate(dist_m = distHaversine(cbind(lon_1, lat_1), cbind(lon_2, lat_2))) %>%
+  group_by(placename_1) %>%
+  slice_min(dist_m, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  select(placename = placename_1,
+         nearest_placename = placename_2,
+         nearest_dist_m = dist_m)
+
+nearest_dist
+
+#Values of nearest camera distances to report in paper
+mean(nearest_dist$nearest_dist_m)
+sd(nearest_dist$nearest_dist_m)/sqrt(length(nearest_dist$nearest_dist_m))
+
+##########################################
+# Calculate overall sampling effort ######
+##########################################
+
+all_site_detection_summary <- read_csv("data/processed/summarized_detection_count_monthly_wide.csv") |> 
+  left_join(PORE_sites, by = join_by(placename)) |> 
+  #Merge relocated cameras within 20m to shared placename
+  mutate(placename = shared_placename) |> 
+  #Filter for only sites with >250 sampling days (i.e., long-term monitoring sites)
+  group_by(placename) |> 
+  summarise(site_level_sampling_days = sum(sampling_days)) |> 
+  ungroup() 
+
+filtered_detection_summary <- all_site_detection_summary |> 
+  filter(site_level_sampling_days > 250)
+
+sum(filtered_detection_summary$site_level_sampling_days)
+  
