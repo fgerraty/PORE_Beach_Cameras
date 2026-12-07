@@ -107,7 +107,7 @@ deployments <- bind_rows(PORE_deployments,
   
   #Append accurate site metadata
   select(-latitude, -longitude) |> 
-  left_join(PORE_sites, by = join_by(placename))
+  left_join(PORE_sites, by = join_by(placename)) 
   
 
 sequences <- rbind(PORE_sequences, 
