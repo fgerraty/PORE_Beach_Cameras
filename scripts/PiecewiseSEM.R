@@ -53,7 +53,7 @@ monthly_SEM_data <- monthly_detection_summary |>
   replace_na(list(
     pup = 0,
     non_pup_seals = 0)) %>% 
-  select(placename, year_month, sampling_days, bobcat, coyote, human, domestic_dog, mule_deer, northern_raccoon, pup, non_pup_seals) %>% 
+  select(placename, year_month, sampling_days, bobcat, coyote, human, domestic_dog, mule_deer, northern_raccoon, pup, non_pup_seals, site_type, seal_season) %>% 
   mutate(placename = factor(placename),
          log_sampling_days = log(sampling_days),
          log1p_seal = log1p(non_pup_seals),
@@ -139,6 +139,80 @@ summary(pSEM)
 ##########################
 #PSEM MODEL FITTING 2 ####
 ##########################
+
+monthly_SEM_data2 <- monthly_SEM_data |> 
+  mutate(rookery  = as.integer(site_type == "seal"),
+       pupping  = as.integer(seal_season == "seal_season"),
+       pup_site = rookery * pupping)   # rookery beach during Jan-Mar
+
+
+coyote <- glmmTMB(coyote ~ rookery + pupping + pup_site + human + domestic_dog + 
+                  #offset(log_sampling_days)+
+                  (1|placename),
+                  family = nbinom2, 
+                  offset = monthly_SEM_data$log_sampling_days,
+                  data = monthly_SEM_data2)
+summary(coyote)
+
+# DHARMa checks
+coyote_res = simulateResiduals(coyote)
+plot(coyote_res, rank = T)
+testDispersion(coyote_res)
+plotResiduals(coyote_res, monthly_SEM_data$placename, xlab = "Site", main=NULL)
+
+
+
+
+raccoon <- glmmTMB(northern_raccoon ~ rookery + pupping + pup_site +
+                     human + domestic_dog + coyote + 
+                   #  offset(log_sampling_days) +
+                     (1|placename),
+                   family = nbinom2, 
+                   offset = monthly_SEM_data$log_sampling_days,
+                   data = monthly_SEM_data2)
+summary(raccoon)
+
+# DHARMa checks
+raccoon_res = simulateResiduals(raccoon)
+plot(raccoon_res, rank = T)
+testDispersion(raccoon_res)
+plotResiduals(raccoon_res, monthly_SEM_data$placename, xlab = "Site", main=NULL)
+
+
+
+
+bobcat <- glmmTMB(bobcat ~ rookery + pupping + pup_site +
+                    human + domestic_dog + coyote +
+                  #  offset(log_sampling_days) +
+                    (1|placename),
+                  family = nbinom2(), 
+                  offset = monthly_SEM_data$log_sampling_days,
+                  data = monthly_SEM_data2)
+summary(bobcat)
+
+# DHARMa checks
+bobcat_res = simulateResiduals(bobcat)
+plot(bobcat_res, rank = T)
+testDispersion(bobcat_res)
+plotResiduals(bobcat_res, monthly_SEM_data$placename, xlab = "Site", main=NULL)
+
+
+deer <- glmmTMB(mule_deer ~ rookery + pupping + pup_site +
+                  human + domestic_dog + coyote +
+              #    offset(log_sampling_days) +
+                  (1|placename),
+                family = nbinom2, 
+              offset = monthly_SEM_data$log_sampling_days,
+                data = monthly_SEM_data2)
+summary(deer)
+
+
+#Structural equation model 
+
+pSEM <- psem(coyote, bobcat, raccoon, deer)
+
+summary(pSEM)
+
 
 
 bobcat2  <- update(bobcat,  . ~ . + log1p_pup)
