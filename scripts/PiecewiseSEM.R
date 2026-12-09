@@ -1,14 +1,38 @@
 
 
 ##########################################
-# Piecewise SEM Exploration Monthly ######
+# Piecewise SEM Exploration Monthly #####
 #########################################
 
-#Import data
-summarized_detection_count_monthly_wide <- read_csv("data/processed/summarized_detection_count_monthly_wide.csv") %>% 
-  filter(sampling_days > 10)
+
+##################
+# Import data ####
+##################
 
 PORE_sites <- read_csv("data/raw/PORE_sites.csv")
+
+monthly_detection_summary <- read_csv("data/processed/summarized_detection_count_monthly_wide.csv") |> 
+  left_join(PORE_sites, by = join_by(placename)) |> 
+  #Merge relocated cameras within 25m to shared placename
+  mutate(placename = shared_placename) |> 
+  #Filter for only sites with >250 sampling days (i.e., long-term monitoring sites)
+  group_by(placename) |> 
+  mutate(site_level_sampling_days = sum(sampling_days)) |> 
+  ungroup() |> 
+  filter(site_level_sampling_days > 250) |> 
+  #Append critical metadata
+  mutate(year = year(ym(year_month)),
+         month = month(ym(year_month)),
+         time_num = as.numeric(factor(year_month, levels = sort(unique(year_month)))),
+         season = case_when(
+           month %in% c(1:3) ~ "Winter", 
+           month %in% c(4:6) ~ "Spring", 
+           month %in% c(7:9) ~ "Summer", 
+           month %in% c(10:12) ~ "Fall"),
+         season = factor(season, levels = c("Winter", "Spring", "Summer", "Fall")),
+         seal_season = factor(if_else(season == "Winter", "seal_season", "non_seal_season")),
+         log_sampling_days = log(sampling_days)) |> 
+  mutate(placename = factor(placename))
 
 seal_seasonality_monthly <- read_csv("data/processed/seal_seasonality_monthly.csv") %>% 
   rename(seal_sitecode = SiteCode) %>% 
@@ -23,8 +47,7 @@ seal_seasonality_monthly <- read_csv("data/processed/seal_seasonality_monthly.cs
 #Assemble data
 
 
-monthly_SEM_data <- PORE_sites %>% 
-  right_join(summarized_detection_count_monthly_wide) %>% 
+monthly_SEM_data <- monthly_detection_summary |> 
   full_join(seal_seasonality_monthly) %>% 
   drop_na(placename) %>% 
   replace_na(list(
@@ -48,44 +71,57 @@ ggpairs(monthly_SEM_data[,c(4:9, 13, 14)], #subset predictor columns at data for
 #PSEM MODEL FITTING 1 ####
 ##########################
 
-pup <- glmmTMB(log1p_pup ~ log1p_seal
-               + (1|placename),
-               family = gaussian, 
-               offset = monthly_SEM_data$log_sampling_days,
-               data = monthly_SEM_data)
-summary(pup)
 
-
-coyote <- glmmTMB(coyote ~ log1p_seal + log1p_pup + human
+coyote <- glmmTMB(coyote ~ log1p_pup + log1p_seal + human + domestic_dog
                   + (1|placename),
-                  family = poisson, 
+                  family = nbinom2, 
                   offset = monthly_SEM_data$log_sampling_days,
                   data = monthly_SEM_data)
 summary(coyote)
 
+# DHARMa checks
+coyote_res = simulateResiduals(coyote)
+plot(coyote_res, rank = T)
+testDispersion(coyote_res)
+plotResiduals(coyote_res, monthly_SEM_data$placename, xlab = "Site", main=NULL)
+
+
 
 
 raccoon <- glmmTMB(northern_raccoon ~ log1p_seal + log1p_pup +
-                     human + coyote + (1|placename),
-                   family = poisson, 
+                     human + domestic_dog + coyote + (1|placename),
+                   family = nbinom2, 
                    offset = monthly_SEM_data$log_sampling_days,
                    data = monthly_SEM_data)
 summary(raccoon)
 
+# DHARMa checks
+raccoon_res = simulateResiduals(raccoon)
+plot(raccoon_res, rank = T)
+testDispersion(raccoon_res)
+plotResiduals(raccoon_res, monthly_SEM_data$placename, xlab = "Site", main=NULL)
+
+
 
 
 bobcat <- glmmTMB(bobcat ~ log1p_seal + log1p_pup +
-                    human + coyote
+                    human + domestic_dog + coyote
                   + (1|placename),
-                  family = poisson, 
+                  family = nbinom2(), 
                   offset = monthly_SEM_data$log_sampling_days,
                   data = monthly_SEM_data)
 summary(bobcat)
 
+# DHARMa checks
+bobcat_res = simulateResiduals(bobcat)
+plot(bobcat_res, rank = T)
+testDispersion(bobcat_res)
+plotResiduals(bobcat_res, monthly_SEM_data$placename, xlab = "Site", main=NULL)
 
 
-deer <- glmmTMB(mule_deer ~ log1p_seal + + log1p_pup + human + coyote + (1|placename),
-                family = poisson, 
+deer <- glmmTMB(mule_deer ~ log1p_seal +  log1p_pup + 
+                  human + domestic_dog + coyote + (1|placename),
+                family = nbinom2, 
                 offset = monthly_SEM_data$log_sampling_days,
                 data = monthly_SEM_data)
 summary(deer)
@@ -93,7 +129,7 @@ summary(deer)
 
 #Structural equation model 
 
-pSEM <- psem(pup, coyote, bobcat, raccoon, deer)
+pSEM <- psem(coyote, bobcat, raccoon, deer)
 
 summary(pSEM)
 
@@ -103,6 +139,24 @@ summary(pSEM)
 ##########################
 #PSEM MODEL FITTING 2 ####
 ##########################
+
+
+bobcat2  <- update(bobcat,  . ~ . + log1p_pup)
+raccoon2 <- update(raccoon, . ~ . + log1p_pup)
+deer2    <- update(deer,    . ~ . + log1p_pup)
+
+pSEM2 <- psem(
+  pup, coyote, bobcat2, raccoon2, deer2,
+  northern_raccoon %~~% bobcat,
+  mule_deer        %~~% bobcat,
+  mule_deer        %~~% northern_raccoon,
+  log1p_pup        %~~% human
+)
+summary(pSEM2)
+AIC(pSEM, pSEM2)
+
+
+
 
 pup <- glmmTMB(log1p_pup ~ log1p_seal
                + (1|placename),

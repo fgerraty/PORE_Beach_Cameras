@@ -5,8 +5,6 @@
 set.seed(999)
 PORE_sites <- read_csv("data/raw/PORE_sites.csv") 
 
-summarized_detection_rate_monthly_wide <- read_csv("data/processed/summarized_detection_rate_monthly_wide.csv") 
-
 # Data Prep for NMDS
 
 species_cols <- c(
@@ -15,188 +13,236 @@ species_cols <- c(
   "brush_rabbit", "black_tailed_jackrabbit", "elk")
 
 
-
-all_data <- summarized_detection_rate_monthly_wide  |> 
+all_data_rate <- read_csv("data/processed/summarized_detection_rate_monthly_wide.csv") |> 
+  left_join(PORE_sites, by = join_by(placename)) |> 
+  #Merge relocated cameras within 25m to shared placename
+  mutate(placename = shared_placename) |> 
+  #Filter for only sites with >250 sampling days (i.e., long-term monitoring sites)
   group_by(placename) |> 
   mutate(site_level_sampling_days = sum(sampling_days)) |> 
   ungroup() |> 
   filter(site_level_sampling_days > 250) |> 
   filter(sampling_days > 10) |> 
-  left_join(PORE_sites) |> 
-  mutate(
-    season = case_when(
-      month %in% c("01", "02", "03") ~ "Winter",
-      month %in% c("04", "05", "06") ~ "Spring",
-      month %in% c("07", "08", "09") ~ "Summer",
-      month %in% c("10", "11", "12") ~ "Fall"),
-    season = factor(season, levels = c("Winter", "Spring", "Summer", "Fall")),
-    year = factor(year),
-    placename = factor(placename)) |> 
+  #Append critical metadata
+  mutate(year = factor(year(ym(year_month))),
+         month = factor(month(ym(year_month))),
+         time_num = as.numeric(factor(year_month, levels = sort(unique(year_month)))),
+         season = case_when(
+           month %in% c(1:3) ~ "Winter", 
+           month %in% c(4:6) ~ "Spring", 
+           month %in% c(7:9) ~ "Summer", 
+           month %in% c(10:12) ~ "Fall"),
+         season = factor(season, levels = c("Winter", "Spring", "Summer", "Fall")),
+         seal_season = factor(if_else(season == "Winter", "seal_season", "non_seal_season")),
+         placename = factor(placename)) |> 
   filter(rowSums(across(all_of(species_cols))) > 0) 
 
 
-seal_data <- summarized_detection_rate_monthly_wide  |> 
+all_data_count <- read_csv("data/processed/summarized_detection_count_monthly_wide.csv") |> 
+  left_join(PORE_sites, by = join_by(placename)) |> 
+  #Merge relocated cameras within 25m to shared placename
+  mutate(placename = shared_placename) |> 
+  #Filter for only sites with >250 sampling days (i.e., long-term monitoring sites)
   group_by(placename) |> 
   mutate(site_level_sampling_days = sum(sampling_days)) |> 
   ungroup() |> 
   filter(site_level_sampling_days > 250) |> 
   filter(sampling_days > 10) |> 
-  left_join(PORE_sites) |> 
-  filter(site_type == "seal") |> 
-  mutate(
-    season = case_when(
-      month %in% c("01", "02", "03") ~ "Winter",
-      month %in% c("04", "05", "06") ~ "Spring",
-      month %in% c("07", "08", "09") ~ "Summer",
-      month %in% c("10", "11", "12") ~ "Fall"),
-    season = factor(season, levels = c("Winter", "Spring", "Summer", "Fall")),
-    year = factor(year),
-    placename = factor(placename)) |> 
+  #Append critical metadata
+  mutate(year = factor(year(ym(year_month))),
+         month = factor(month(ym(year_month))),
+         time_num = as.numeric(factor(year_month, levels = sort(unique(year_month)))),
+         season = case_when(
+           month %in% c(1:3) ~ "Winter", 
+           month %in% c(4:6) ~ "Spring", 
+           month %in% c(7:9) ~ "Summer", 
+           month %in% c(10:12) ~ "Fall"),
+         season = factor(season, levels = c("Winter", "Spring", "Summer", "Fall")),
+         seal_season = factor(if_else(season == "Winter", "seal_season", "non_seal_season")),
+         placename = factor(placename)) |> 
   filter(rowSums(across(all_of(species_cols))) > 0) 
 
+#############################
+# Approach 1: PERMANOVA #####
+#############################
 
-non_seal_data <- summarized_detection_rate_monthly_wide  |> 
-  group_by(placename) |> 
-  mutate(site_level_sampling_days = sum(sampling_days)) |> 
-  ungroup() |> 
-  filter(site_level_sampling_days > 250) |> 
-  filter(sampling_days > 10) |> 
-  left_join(PORE_sites) |> 
-  filter(site_type == "non-seal") |> 
-  mutate(
-    season = case_when(
-      month %in% c("01", "02", "03") ~ "Winter",
-      month %in% c("04", "05", "06") ~ "Spring",
-      month %in% c("07", "08", "09") ~ "Summer",
-      month %in% c("10", "11", "12") ~ "Fall"),
-    season = factor(season, levels = c("Winter", "Spring", "Summer", "Fall")),
-    year = factor(year),
-    placename = factor(placename)) |> 
-  filter(rowSums(across(all_of(species_cols))) > 0)
+#Extract terrestrial wild mammal community data and key metadata
+
+community <- all_data_rate %>%
+  select(all_of(species_cols))
+
+metadata <- all_data_rate |> 
+  select(placename, year_month, site_type, season, seal_season)
 
 
-#How many site-months filtered out from original dataset?
-nrow(summarized_detection_rate_monthly_wide) - (nrow(seal_data) + nrow(non_seal_data))
+#Bray-curtis dissimilarity matrix
 
-#Community dataset
-all_comm <- vegdist(all_data %>%
-  select(all_of(species_cols))) 
+comm_mat <- vegdist(community, method = "bray")
 
-seal_comm <- vegdist(seal_data %>%
-  select(all_of(species_cols)))
+#PERMANOVA Analysis 1: Restricted within blocks
 
-non_seal_comm <- vegdist(non_seal_data |> 
-  select(all_of(species_cols)))
+perm <- how(nperm = 999, blocks = metadata$placename) #Blocks for placename
 
-#NMDS
+adonis2(comm_mat ~ site_type * season, 
+        data = metadata, 
+        permutations = perm, 
+        by = "terms")
 
-all_nmds <- metaMDS(all_comm, distance = "bray", k = 3, trymax = 2000, autotransform = FALSE)
-all_nmds$stress   # < 0.2 is generally acceptable; < 0.1 is good
-
-
-seal_nmds <- metaMDS(seal_comm, distance = "bray", k = 2, trymax = 1000, autotransform = FALSE)
-seal_nmds$stress   # < 0.2 is generally acceptable; < 0.1 is good
-stressplot(seal_nmds)
-
-non_seal_nmds <-metaMDS(non_seal_comm, distance = "bray", k = 2, trymax = 1000, autotransform = FALSE)
-non_seal_nmds$stress   # < 0.2 is generally acceptable; < 0.1 is good
-stressplot(non_seal_nmds)
-
-# --- 3. PERMANOVA (restricted within site) + dispersion ----------------------
-
-perm <- how(nperm = 999, blocks = all_data$placename) 
-
-adonis2(all_comm ~ site_type*season, data = all_data, method = "bray",
-        permutations = perm, by="terms")
-
-perm <- how(nperm = 999, blocks = seal_data$placename) 
-
-adonis2(seal_comm ~ season, data = seal_data, method = "bray",
-        permutations = perm, by = "margin")
-
-bd <- betadisper(vegdist(seal_comm, method = "bray"), seal_data$season)
-anova(bd)
-permutest(bd, permutations = 999)
+# PERMANOVA Analysis 2: Unrestricted
+adonis2(comm_mat ~ site_type * season, 
+        data = metadata, 
+        permutations = 999, 
+        by = "terms")
 
 
-perm <- how(nperm = 999, blocks = non_seal_data$placename) 
+#Check dispersion with betadisper
 
-adonis2(non_seal_comm ~ year + season, data = non_seal_data, method = "bray",
-        permutations = perm, by = "margin") 
+meta <- metadata %>% mutate(group = interaction(site_type, seal_season))
+anova(betadisper(comm_mat, meta$group))
 
-bd <- betadisper(vegdist(non_seal_comm, method = "bray"), non_seal_data$season)
-anova(bd)
-permutest(bd, permutations = 999)
-
-
-# --- 4. Species vectors ------------------------------------------------------
-
-seal_comm_ef <- seal_comm[, colSums(seal_comm) > 0]
-
-ef1 <- envfit(seal_nmds, seal_comm, permutations = 999, strata = seal_data$placename)
-ef1
+bd <- betadisper(comm_mat, meta$group)
+TukeyHSD(bd)
+boxplot(bd)
+table(meta$group)
 
 
-spp_vec1 <- as_tibble(scores(ef1, display = "vectors"), rownames = "species") %>%
-  mutate(r2 = ef1$vectors$r, p = ef1$vectors$pvals) %>%
-  filter(p < 0.05)
-
-seal_site_scores <- as_tibble(scores(seal_nmds, display = "species")) %>%
-  bind_cols(seal_data %>% select(placename, year, season, site_type)) |> 
-  arrange(placename, year, season)
+#########################
+# Approach 3: MvGLM #####
+#########################
 
 
+library(mvabund)
+mv <- mvabund(all_data_count %>% select(all_of(species_cols)))
+fit <- manyglm(mv ~ site_type * seal_season + offset(log(sampling_days)),
+               data = all_data_count, family = "negative.binomial")
 
-non_seal_comm_ef <- non_seal_comm[, colSums(non_seal_comm) > 0]
+anova(fit, nBoot = 999, test = "LR", resamp = "case", 
+     block = all_data_count$placename, p.uni = "adjusted")
 
-ef2 <- envfit(non_seal_nmds, non_seal_comm_ef, permutations = 999, strata = non_seal_data$placename)
-ef2
+plot(fit)
 
-spp_vec2 <- as_tibble(scores(ef2, display = "vectors"), rownames = "species") %>%
-  mutate(r2 = ef2$vectors$r, p = ef2$vectors$pvals) %>%
-  filter(p < 0.05)
-
-non_seal_site_scores <- as_tibble(scores(non_seal_nmds, display = "sites")) %>%
-  bind_cols(non_seal_data %>% select(placename, year, season, site_type))
-
-
-
-
+#################
+# NMDS Plot #####
+#################
+set.seed(1234)
 
 
+nmds <- metaMDS(comm_mat, k = 2, trymax = 999)
+nmds$stress
+
+
+sp_fit <- envfit(nmds, community,
+                 permutations = how(nperm = 999, blocks = meta$placename))
+
+sp_scores <- tibble(
+  species = names(sp_fit$vectors$r),
+  r2      = sp_fit$vectors$r,
+  p       = sp_fit$vectors$pvals
+) %>%
+  mutate(p_adj = p.adjust(p, method = "holm")) %>%
+  arrange(desc(r2))
+
+site_scores <- as_tibble(scores(nmds, display = "sites")) %>%
+  bind_cols(meta) %>%
+  mutate(group = interaction(site_type, seal_season, sep = " / "),
+         site_type = factor(site_type, levels = c("seal", "non-seal")),
+         seal_season = factor(seal_season, levels = c("seal_season", "non_seal_season")))
+
+
+nudges <- tribble(
+  ~species,                    ~dx,   ~dy,
+  "coyote",                     0.05,  0.10,
+  "mule_deer",                 -0.15,  0.12,
+  "bobcat",                     0.10,  0.15,
+  "northern_raccoon",          -0.17, -0.1
+)
+
+# Species vectors: r2 > .1
+sp_vec <- as_tibble(scores(sp_fit, display = "vectors"), rownames = "species") |> 
+  mutate(r2    = sp_fit$vectors$r[species],
+         p     = sp_fit$vectors$pvals[species],
+         p_adj = p.adjust(p, method = "holm")) |> 
+  filter(p_adj < 0.05) |> 
+  filter(r2 > .1) |> 
+  mutate(x = NMDS1 * r2 * 4.5, y = NMDS2 * r2 * 4.5,
+         label = str_replace_all(species, "_", " "),
+         label = case_when(
+           species == "mule_deer"        ~ "mule\ndeer",
+           species == "northern_raccoon" ~ "northern\nraccoon",
+           TRUE                          ~ label)) |> 
+  left_join(nudges, by = "species")  |> 
+  mutate(lab_x = x * 1.08 + dx,
+         lab_y = y * 1.08 + dy)
+
+
+arrow_len <- 2.5   # how far the longest possible arrow (r2 = 1) would reach, in NMDS units
+
+sp_vec <- tibble(
+  species = rownames(sp_fit$vectors$arrows),
+  ux      = sp_fit$vectors$arrows[, 1],
+  uy      = sp_fit$vectors$arrows[, 2],
+  r2      = sp_fit$vectors$r,
+  p       = sp_fit$vectors$pvals
+) |>
+  mutate(p_adj = p.adjust(p, method = "holm")) |>
+  filter(p_adj < 0.05, r2 > 0.1) |>
+  mutate(x = ux * sqrt(r2) * arrow_len,
+         y = uy * sqrt(r2) * arrow_len,
+         label = str_replace_all(species, "_", " "),
+         label = case_when(
+           species == "mule_deer"        ~ "mule\ndeer",
+           species == "northern_raccoon" ~ "northern\nraccoon",
+           TRUE                          ~ label)) |>
+  left_join(nudges, by = "species") |>
+  mutate(dx = replace_na(dx, 0), dy = replace_na(dy, 0),
+         lab_x = x * 1.08 + dx,
+         lab_y = y * 1.08 + dy)
 
 
 
+all_data_rate |> 
+  group_by(site_type) |> 
+  summarise(n())
+
+custom.labels <- c(
+  "seal" = "Rookery beaches\n(n=223 camera-months)",
+  "non-seal" = "Non-rookery beaches\n(n=155 camera-months)")
+
+stress_lab <- tibble(site_type = factor("seal", levels = c("seal", "non-seal")),
+                     x = 0.9, y = 1.6,
+                     label = paste0("Stress = ", round(nmds$stress, 3)))  
 
 
-ggplot(seal_site_scores, aes(NMDS1, NMDS2, colour = season, fill = season)) +
-  stat_ellipse(geom = "polygon", alpha = 0.12, colour = NA, level = 0.68) +
-  geom_point(size = 2, alpha = 0.7) +
-  geom_segment(data = spp_vec1, aes(x = 0, y = 0, xend = NMDS1, yend = NMDS2),
-               inherit.aes = FALSE, arrow = arrow(length = unit(0.2, "cm")),
-               colour = "grey30") +
-  geom_text(data = spp_vec1, aes(NMDS1, NMDS2, label = species),
-            inherit.aes = FALSE, colour = "grey30", size = 3, vjust = -0.5) +
-  annotate("text", x = Inf, y = -Inf, hjust = 1.1, vjust = -1,
-           label = paste0("Stress = ", round(seal_nmds$stress, 3))) +
-  scale_colour_viridis_d(end = 0.9) +
-  scale_fill_viridis_d(end = 0.9) +
-  theme_classic() +
-  labs(colour = "Season", fill = "Season")
-
-
-
-ggplot(non_seal_site_scores, aes(NMDS1, NMDS2, colour = season, fill = season)) +
-  stat_ellipse(geom = "polygon", alpha = 0.12, colour = NA, level = 0.68) +
-  geom_point(size = 2, alpha = 0.7) +
-  geom_segment(data = spp_vec2, aes(x = 0, y = 0, xend = NMDS1, yend = NMDS2),
-               inherit.aes = FALSE, arrow = arrow(length = unit(0.2, "cm")),
-               colour = "grey30") +
-  geom_text(data = spp_vec2, aes(NMDS1, NMDS2, label = species),
-            inherit.aes = FALSE, colour = "grey30", size = 3, vjust = -0.5) +
-  annotate("text", x = Inf, y = -Inf, hjust = 1.1, vjust = -1,
-           label = paste0("Stress = ", round(non_seal_nmds$stress, 3))) +
-  scale_colour_viridis_d(end = 0.9) +
-  scale_fill_viridis_d(end = 0.9) +
-  theme_classic() +
-  labs(colour = "Season", fill = "Season")
+# Plot
+nmds_plots <- ggplot(site_scores, aes(NMDS1, NMDS2, colour = seal_season, 
+                        )) +
+  geom_point(alpha = 0.6, size = 2.5, shape=16) +
+  stat_ellipse(geom = "polygon", data = site_scores, aes(NMDS1, NMDS2, 
+                                                         fill = seal_season),
+               alpha = .3,
+               color="transparent",
+               level = 0.68) +
+  geom_segment(data = sp_vec, inherit.aes = FALSE,
+               aes(x = 0, y = 0, xend = x, yend = y),
+               arrow = arrow(length = unit(0.2, "cm")), colour = "grey30") +
+#  geom_text(data = sp_vec, inherit.aes = FALSE,
+#            aes(x = lab_x, y = lab_y, label = label),
+#            size = 3.5, fontface = "italic", colour = "grey20",
+#            lineheight = 0.9)+
+  geom_text(data = stress_lab, aes(x = x, y = y, label = label),
+            inherit.aes = FALSE, hjust = 0, size = 4)+    
+  facet_wrap(facets = "site_type", nrow=2, scales = "free",
+             labeller = labeller(site_type = custom.labels))+
+  scale_color_manual(values = c("#440154", "#21918c"), labels = c("Seal pupping season\n(Jan-Mar)", 
+                                                                  "Non-pupping season\n(Apr-Dec)"))+
+  scale_fill_manual(values = c("#440154", "#21918c"),labels = c("Seal pupping season\n(Jan-Mar)", 
+                                                                "Non-pupping season\n(Apr-Dec)"))+
+  scale_y_continuous(expand = expansion(mult = c(0.05, 0.1)))+
+  labs(colour = "Season", fill = "Season", ) +
+  theme_custom()+
+  theme(strip.text = element_text(face="bold"),
+        legend.position="bottom")
+nmds_plots
+#Export Plot
+ggsave("output/extra_plots/nmds_plots.png", nmds_plots, 
+       width = 5, height = 8, units = "in", dpi = 600)

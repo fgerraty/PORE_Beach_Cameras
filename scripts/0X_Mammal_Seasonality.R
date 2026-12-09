@@ -13,7 +13,7 @@ PORE_sites <- read_csv("data/raw/PORE_sites.csv")
 
 monthly_detection_summary <- read_csv("data/processed/summarized_detection_count_monthly_wide.csv") |> 
   left_join(PORE_sites, by = join_by(placename)) |> 
-  #Merge relocated cameras within 20m to shared placename
+  #Merge relocated cameras within 25m to shared placename
   mutate(placename = shared_placename) |> 
   #Filter for only sites with >250 sampling days (i.e., long-term monitoring sites)
   group_by(placename) |> 
@@ -219,7 +219,7 @@ ggplot(weekly_coyote_summary, aes(x=week, y=mean, fill = site_type))+
                      expand = FALSE) +
   scale_fill_manual(labels = c("Rookery", "Non-rookery"), 
                     values = c("#e89a50","#608cf7"))+
-  labs(x = "", y = "Detection rate\n(# detections / day)",
+  labs(x = "", y = "Coyote detection rate\n(# detections / day)",
        fill = "")+
   theme_custom()+
   theme(strip.text = element_text(face="bold"),
