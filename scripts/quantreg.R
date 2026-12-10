@@ -36,7 +36,7 @@ monthly_detection_summary <- read_csv("data/processed/summarized_detection_count
 
 
 season_summary <- monthly_detection_summary |> 
-  group_by(placename, year, season, seal_season, site_type) |> 
+  group_by(placename, site_type) |> 
   summarise(human_mean = mean(human/sampling_days),
             human_se = sd(human/sampling_days)/sqrt(n()),
             dog_mean = mean(domestic_dog/sampling_days),
@@ -49,20 +49,26 @@ season_summary <- monthly_detection_summary |>
             raccoon_se = sd(northern_raccoon/sampling_days)/sqrt(n()),
             deer_mean = mean(mule_deer/sampling_days),
             deer_se = sd(mule_deer/sampling_days)/sqrt(n()),
-            .groups = "drop") |> 
+            .groups = "drop") #|> 
   mutate(pupping = if_else(site_type == "seal" & seal_season == "seal_season", "pupping", "not_pupping"))
 
-ggplot(season_summary, aes(x=coyote_mean, y=bobcat_mean, color=pupping))+
+ggplot(season_summary, aes(x=pup, y=bobcat/sampling_days, #color=pupping
+                           ))+
+  geom_point()
+  
+  
 
   geom_linerange(aes(ymin=bobcat_mean-bobcat_se, ymax=bobcat_mean+bobcat_se), 
                  color="grey80")+
   geom_linerange(aes(xmin=coyote_mean-coyote_se, xmax=coyote_mean+coyote_se),
                  color="grey80")+
+#  stat_smooth(method = "glm")+
   geom_point()+
   theme_custom()
   
 
-ggplot(season_summary, aes(x=coyote_mean, y=raccoon_mean, color=pupping, group = placename))+
+ggplot(season_summary, aes(x=coyote_mean, y=raccoon_mean, #color=pupping, group = placename)
+                           ))+
   geom_linerange(aes(ymin=raccoon_mean-raccoon_se, ymax=raccoon_mean+raccoon_se), 
                  color="grey80")+
   geom_linerange(aes(xmin=coyote_mean-coyote_se, xmax=coyote_mean+coyote_se),
@@ -70,7 +76,8 @@ ggplot(season_summary, aes(x=coyote_mean, y=raccoon_mean, color=pupping, group =
   geom_point()+
   theme_custom()
 
-ggplot(season_summary, aes(x=coyote_mean, y=deer_mean, color=pupping))+
+ggplot(season_summary, aes(x=coyote_mean, y=deer_mean, #color=pupping
+                           ))+
   
   geom_linerange(aes(ymin=deer_mean-deer_se, ymax=deer_mean+deer_se), 
                  color="grey80")+

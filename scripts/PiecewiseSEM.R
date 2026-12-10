@@ -133,7 +133,55 @@ pSEM <- psem(coyote, bobcat, raccoon, deer)
 
 summary(pSEM)
 
+#Visualize
 
+est <- coefs(pSEM, standardize = "none") %>%
+  as_tibble(.name_repair = "unique") %>%
+  select(Response, Predictor, Estimate, Std.Error, P.Value) %>%
+  mutate(sig = P.Value < 0.05,
+         direction = if_else(Estimate > 0, "Positive", "Negative"))
+
+# Coefficient plot
+ggplot(est, aes(Estimate, Predictor, alpha = sig)) +
+  geom_vline(xintercept = 0, linetype = 2) +
+  geom_pointrange(aes(xmin = Estimate - 1.96 * Std.Error,
+                      xmax = Estimate + 1.96 * Std.Error)) +
+  facet_wrap(~ Response) +
+  scale_alpha_manual(values = c(`FALSE` = 0.3, `TRUE` = 1)) +
+  theme_bw()
+
+# Path diagram
+nodes <- tribble(
+  ~name,              ~x, ~y,
+  "log1p_pup",         0,  4,
+  "log1p_seal",        0,  3,
+  "human",             0,  2,
+  "domestic_dog",      0,  1,
+  "coyote",            1,  2.5,
+  "bobcat",            2,  4,
+  "northern_raccoon",  2,  2.5,
+  "mule_deer",         2,  1
+)
+
+edges <- est %>%
+  filter(sig) %>%
+  left_join(nodes, by = c("Predictor" = "name")) %>%
+  left_join(nodes, by = c("Response" = "name"), suffix = c("", "_end"))
+
+ggplot() +
+  geom_segment(data = edges,
+               aes(x = x, y = y,
+                   xend = x + 0.88 * (x_end - x),
+                   yend = y + 0.88 * (y_end - y),
+                   colour = direction),
+               arrow = arrow(length = unit(3, "mm")), linewidth = 0.8) +
+  geom_label(data = nodes, aes(x, y, label = name)) +
+  geom_label(data = edges,
+             aes(x + 0.3 * (x_end - x), y + 0.3 * (y_end - y),
+                 label = round(Estimate, 2), colour = direction),
+             size = 3, show.legend = FALSE) +
+  scale_x_continuous(expand = expansion(0.2)) +
+  theme_void()
 
 
 ##########################
@@ -212,6 +260,22 @@ summary(deer)
 pSEM <- psem(coyote, bobcat, raccoon, deer)
 
 summary(pSEM)
+
+
+est <- coefs(pSEM, standardize = "none") %>%
+  as_tibble(.name_repair = "unique") %>%
+  select(Response, Predictor, Estimate, Std.Error, P.Value) %>%
+  mutate(sig = P.Value < 0.05,
+         direction = if_else(Estimate > 0, "Positive", "Negative"))
+
+# Coefficient plot
+ggplot(est, aes(Estimate, Predictor, alpha = sig)) +
+  geom_vline(xintercept = 0, linetype = 2) +
+  geom_pointrange(aes(xmin = Estimate - 1.96 * Std.Error,
+                      xmax = Estimate + 1.96 * Std.Error)) +
+  facet_wrap(~ Response) +
+  scale_alpha_manual(values = c(`FALSE` = 0.3, `TRUE` = 1)) +
+  theme_bw()
 
 
 
